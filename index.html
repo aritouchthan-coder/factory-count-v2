@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <base target="_top">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Factory Count V4</title>
+  <title>Factory Count V5</title>
 
   <!-- ZXing -->
   
@@ -89,7 +89,7 @@
 <body>
   <div class="container">
     <div class="header-title">
-      <h1>🕯️ Factory Count V4</h1>
+      <h1>🕯️ Factory Count V5</h1>
       <p>ระบบนับสต็อกสินค้าคงคลัง</p>
     </div>
 
@@ -222,42 +222,65 @@ let cfg,sessionToken='',reader=null,scanning=false,scanHeld=false,scanGen=0,last
 let audioCtx,lookupReady=false,lookupFound=false;
 function sound(freq=800){if(!$('beep').checked)return;try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();audioCtx.resume();const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.frequency.value=freq;g.gain.value=.07;o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+.15)}catch(e){}}
 function status(msg,err=false){$('status').textContent=msg;$('status').style.color=err?'#b91c1c':'#555'}
-// Apps Script bridge is invisible; camera stays in this top-level HTTPS page.
-
-const DEFAULT_BACKEND = 'https://script.google.com/macros/s/AKfycbwuEUWf1_JlSVUeatx8Cc0WJSIKlCLQFIIhCnoG7pB0ZV3c1uMrNja6EmdLoVHwl_fmtw/exec';
-
-let frame=null, bridgeNonce='', bridgeWindow=null, bridgeOrigin='', bridgeReady=false, bridgeWait=null;
-const requests=new Map();
-function googleOrigin(origin){try{const u=new URL(origin);return u.protocol==='https:'&&(u.hostname==='script.google.com'||u.hostname==='script.googleusercontent.com'||u.hostname.endsWith('.googleusercontent.com'));}catch(e){return false}}
-window.addEventListener('message',e=>{
- const d=e.data;if(!d||d.fc!==4||d.nonce!==bridgeNonce||!googleOrigin(e.origin)||!e.source)return;
- if(d.type==='ready'){
-  if(bridgeWindow&&bridgeWindow!==e.source)return;
-  bridgeWindow=e.source;bridgeOrigin=e.origin;
-  bridgeWindow.postMessage({fc:4,nonce:bridgeNonce,type:'pair'},bridgeOrigin);return;
- }
- if(e.source!==bridgeWindow||e.origin!==bridgeOrigin)return;
- if(d.type==='paired'){bridgeReady=true;if(bridgeWait){bridgeWait.resolve();bridgeWait=null;}return}
- if(d.type==='response'){const p=requests.get(d.id);if(!p)return;requests.delete(d.id);clearTimeout(p.timer);d.ok?p.resolve(d.value):p.reject(Error(d.value||'Apps Script error'))}
-});
-async function connectBridge(url){
- if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url))throw Error('URL ต้องเป็น Apps Script /exec');
- if(frame)frame.remove();for(const p of requests.values()){clearTimeout(p.timer);p.reject(Error('เริ่มการเชื่อมต่อใหม่'))}requests.clear();
- bridgeReady=false;bridgeWindow=null;bridgeOrigin='';bridgeNonce=randomId();
- const nonce=bridgeNonce;
- const connected=new Promise((resolve,reject)=>{bridgeWait={resolve,reject};setTimeout(()=>{if(bridgeNonce===nonce&&!bridgeReady){bridgeWait=null;reject(Error('เชื่อม Apps Script ไม่สำเร็จ ตรวจสอบ URL และ Deploy เป็น Anyone'));}},18000)});
- frame=document.createElement('iframe');frame.title='การเชื่อมต่อฐานข้อมูล';frame.setAttribute('aria-hidden','true');
- frame.style.cssText='position:absolute;width:1px;height:1px;left:-9999px;top:0;border:0';
- frame.src=url+'?bridge=1&nonce='+nonce;document.body.appendChild(frame);
- return connected;
+// Direct HTTPS requests: no iframe and no third-party cookie dependency.
+const DEFAULT_BACKEND='https://script.google.com/macros/s/AKfycbwuEUWf1_JlSVUeatx8Cc0WJSIKlCLQFIIhCnoG7pB0ZV3c1uMrNja6EmdLoVHwl_fmtw/exec';
+const USERS=['Byu','Eve','Nhan','Pow','Ruk','Lin','Phoe','Hah','Thong'];
+let backend=DEFAULT_BACKEND, catalog=null,catalogPromise=null;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function validateUrl(url){if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url))throw Error('URL ต้องเป็น Apps Script /exec');return url;}
+function readDirect(action,params={},timeout=15000){
+ return new Promise((resolve,reject)=>{
+  const cb='fc5_'+randomId(),script=document.createElement('script');
+  const u=new URL(backend);u.search=new URLSearchParams({api:'5',action,callback:cb,...params,t:randomId()}).toString();
+  let timer;const cleanup=()=>{clearTimeout(timer);script.remove();delete window[cb]};
+  window[cb]=r=>{cleanup();r?.ok?resolve(r.value):reject(Error(r?.error||'ข้อมูลตอบกลับไม่ถูกต้อง'))};
+  script.onerror=()=>{cleanup();reject(Error('เชื่อม Apps Script ไม่สำเร็จ ตรวจสอบ Deploy/URL'))};
+  timer=setTimeout(()=>{cleanup();reject(Error('เซิร์ฟเวอร์ยังไม่ตอบกลับ: '+action))},timeout);
+  script.src=u.href;document.head.appendChild(script);
+ });
 }
-function api(fn,arg){return new Promise((resolve,reject)=>{
- if(!bridgeReady||!bridgeWindow)return reject(Error('ยังไม่เชื่อม Apps Script'));
- const args=fn==='getConfig'?[]:fn==='beginSession'?[arg]:arg===undefined?[sessionToken]:[sessionToken,arg],id=randomId();
- const timer=setTimeout(()=>{requests.delete(id);reject(Error('เซิร์ฟเวอร์ใช้เวลานาน กรุณาลองอีกครั้ง'));},35000);
- requests.set(id,{resolve,reject,timer});
- try{bridgeWindow.postMessage({fc:4,nonce:bridgeNonce,type:'request',id,fn,args},bridgeOrigin);}catch(e){requests.delete(id);clearTimeout(timer);reject(e)}
-})}
+function loadCatalog(){
+ if(catalog)return Promise.resolve(catalog);
+ if(!catalogPromise)catalogPromise=readDirect('catalog').then(rows=>{
+  catalog=new Map(rows.map(r=>[String(r.barcode),r]));return catalog;
+ }).finally(()=>{catalogPromise=null});
+ return catalogPromise;
+}
+// Write only via POST. Opaque response is deliberately NOT regarded as success.
+// Poll read-only receipt for a random attempt ID; retries keep original txId.
+async function writeDirect(action,payload){
+ const requestId=randomId(),packet={api:5,requestId,action,user:sessionToken,...payload};
+ // POST starts immediately while receipt polling can proceed even if response is opaque.
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),18000);
+ const sent=fetch(backend,{method:'POST',mode:'no-cors',credentials:'omit',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(packet),signal:ctrl.signal})
+  .catch(()=>{}).finally(()=>clearTimeout(timer));
+ const deadline=Date.now()+35000;
+ let lastError='';
+ await Promise.race([sent,sleep(1500)]);
+ while(Date.now()<deadline){
+  try{
+   const r=await readDirect('receipt',{requestId},Math.min(6500,Math.max(1000,deadline-Date.now())));
+   if(r){if(r.requestId!==requestId)throw Error('รหัสตอบกลับไม่ตรง');if(!r.ok)throw Error(r.error||'บันทึกไม่สำเร็จ');return r.result;}
+  }catch(e){
+   if(e.message&&!/เซิร์ฟเวอร์ยังไม่ตอบกลับ|เชื่อม Apps Script ไม่สำเร็จ/.test(e.message))throw e;
+   lastError=e.message;
+  }
+  await sleep(1800);
+ }
+ throw Error('ยังไม่ได้รับการยืนยันจาก Sheets — '+(lastError||'โปรดลองกดบันทึกซ้ำ'));
+}
+async function api(fn,arg){
+ if(fn==='getConfig')return {users:USERS};
+ if(fn==='beginSession')return {token:arg,user:arg};
+ if(fn==='endSession')return {ok:true};
+ if(fn==='getDashboard')return readDirect('dashboard',{fresh:arg?'1':'0'});
+ if(fn==='findItemByBarcode'){
+   const idx=await loadCatalog(),item=idx.get(String(arg));return item?{found:true,...item}:{found:false};
+ }
+ if(fn==='recordScan')return writeDirect('save',{payload:arg});
+ if(fn==='undoScan')return writeDirect('undo',{txId:arg});
+ throw Error('ไม่รองรับคำสั่ง');
+}
 function err(e){return String(e?.message||e)}
 function controls(){
  const locked=busy||!!pending||undoPending;
@@ -266,13 +289,17 @@ function controls(){
  $('saveBtn').disabled=busy||undoPending||(!pending&&(!$('barcode').value.trim()||!lookupReady));
  $('undoBtn').disabled=busy||!!pending||!lastTx;
 }
-async function boot(url=storage.get('fc4_backend')||DEFAULT_BACKEND){
- $('confirmUserBtn').disabled=true;$('loginMsg').textContent='กำลังโหลด…';
+async function boot(url=storage.get('fc5_backend')||DEFAULT_BACKEND){
+ // The names and login screen are local, so there is no network delay at startup.
+ $('confirmUserBtn').disabled=false;$('loginMsg').textContent='';
  try{
-  await connectBridge(url);cfg=await api('getConfig');storage.set('fc4_backend',url);$('bridgeConfig').classList.add('hidden');
-  $('loginUser').replaceChildren(new Option('— เลือกชื่อ —',''));cfg.users.forEach(u=>$('loginUser').add(new Option(u,u)));
-  const u=storage.get('fc_user');if(cfg.users.includes(u))$('loginUser').value=u;
-  $('loginMsg').textContent='';$('confirmUserBtn').disabled=false;
+  backend=validateUrl(url);storage.set('fc5_backend',backend);
+  $('loginUser').replaceChildren(new Option('— เลือกชื่อ —',''));USERS.forEach(u=>$('loginUser').add(new Option(u,u)));
+  const u=storage.get('fc_user');if(USERS.includes(u))$('loginUser').value=u;
+  $('bridgeConfig').classList.add('hidden');
+  // Check endpoint while the worker is choosing a name; no login gate.
+  readDirect('ping',{},10000).then(r=>{if(r.version!==5)throw Error('ต้อง Deploy V5 ก่อน');$('loginMsg').textContent='เชื่อมต่อพร้อม';})
+  .catch(e=>{$('loginMsg').textContent='⚠️ '+err(e);$('backendUrl').value=backend;$('bridgeConfig').classList.remove('hidden');});
  }catch(e){$('loginMsg').textContent='❌ '+err(e);$('backendUrl').value=url;$('bridgeConfig').classList.remove('hidden');}
 }
 async function enter(){
@@ -285,11 +312,11 @@ async function enter(){
   $('lockedUserPill').textContent=r.user;storage.set('fc_user',r.user);
   $('loginCard').classList.add('hidden');$('app').classList.remove('hidden');$('loginMsg').textContent='';
   if(p){pending=p;$('barcode').value=p.barcode;$('qty').value=Math.abs(p.qty);$('mode').value=p.qty<0?'out':'in';$('note').value=p.note;$('saveResult').textContent='⚠️ รายการรอยืนยัน กดบันทึกซ้ำด้วย ID เดิม';lookup(p.barcode);}
-  controls();refresh();
+  controls();refresh();loadCatalog().catch(e=>status('⚠️ โหลดรายการสินค้าไม่สำเร็จ: '+err(e),true));
  }catch(e){$('loginMsg').textContent='❌ '+err(e);}
  finally{$('confirmUserBtn').disabled=false;}
 }
-$('confirmUserBtn').onclick=enter;$('retryBridge').onclick=()=>{const url=$('backendUrl').value.trim();$('bridgeConfig').classList.add('hidden');boot(url);};
+$('confirmUserBtn').onclick=enter;$('retryBridge').onclick=()=>{const url=$('backendUrl').value.trim();$('bridgeConfig').classList.add('hidden');catalog=null;catalogPromise=null;boot(url);};
 $('changeUserBtn').onclick=async()=>{
  if(busy||pending||undoPending||!confirm('กลับไปหน้าเลือกชื่อ?'))return;
  stopScan();try{await api('endSession')}catch(e){}
@@ -355,7 +382,7 @@ async function save(){
   $('saveResult').textContent=r.duplicate?'✅ ยืนยันรายการเดิม (ไม่บันทึกซ้ำ)':'✅ บันทึกแล้ว!';
   sound(1400);$('barcode').value='';$('note').value='';$('qty').value=1;$('itemInfo').textContent='—';lookupEpoch++;lookupReady=false;lookupFound=false;
   checked.add(p.barcode);checked.add(strip(p.barcode));render();if(loading)await refresh();if(scanning){scanHeld=false;candidate='';frames=0;status('📷 พร้อมสแกนรายการถัดไป');}
- }catch(e){$('saveResult').textContent='⚠️ ยังไม่ยืนยัน: '+err(e)+' • กดบันทึกซ้ำด้วย ID เดิม หรือรีเฟรชแล้วเลือกชื่อเดิมหากหมดเวลา';sound(420)}
+ }catch(e){$('saveResult').textContent='⚠️ ยังไม่ยืนยัน: '+err(e)+' • กดบันทึกซ้ำด้วย ID เดิม';sound(420)}
  finally{busy=false;controls()}
 }
 $('saveBtn').onclick=save;
@@ -379,7 +406,7 @@ function render(){
  $('overallCount').textContent=rem.length+'/'+items.length;$('kpiRemain').textContent='คงเหลือ: '+rem.length;$('kpiDone').textContent='เช็คแล้ววันนี้: '+(items.length-rem.length);
  $('empGroups').innerHTML=[...map.keys()].sort((a,b)=>a==='ไม่ระบุ'?1:b==='ไม่ระบุ'?-1:a.localeCompare(b,'th')).map(k=>'<section class="emp-group"><div class="emp-title"><div class="left"><div class="name">👤 ผู้รับผิดชอบ: '+esc(k)+'</div><span class="badge">เหลือ '+map.get(k).length+' รายการ</span></div></div><div class="emp-grid">'+map.get(k).map(x=>'<div class="chk-item" data-barcode="'+esc(x.barcode)+'"><div><div class="title">'+esc(x.name||'-')+'</div><small>'+esc(x.barcode)+' · '+esc(x.sku)+' · '+esc(x.uom)+'</small></div><span class="tag red">ยังไม่ได้นับ</span></div>').join('')+'</div></section>').join('')||(rem.length?'ไม่พบรายการที่ค้นหา':'🎉 วันนี้เช็คครบทุกคนแล้ว');
 }
-$('chkSearch').oninput=render;$('chkRefresh').onclick=()=>refresh();$('chkHardRefresh').onclick=()=>refresh(true);
+$('chkSearch').oninput=render;$('chkRefresh').onclick=()=>refresh();$('chkHardRefresh').onclick=()=>{catalog=null;loadCatalog().catch(e=>status('⚠️ '+err(e),true));refresh(true)};
 $('empGroups').onclick=e=>{const tile=e.target.closest('.chk-item');if(tile)applyCode(tile.dataset.barcode,'✓ เลือกจาก Checklist')};
 document.addEventListener('keydown',e=>{if(['INPUT','TEXTAREA','SELECT','BUTTON'].includes(e.target.tagName)||$('app').classList.contains('hidden'))return;if(e.key===' '){e.preventDefault();scanning?stopScan():startScan()}else if(e.key==='Enter')$('saveBtn').click();else if(e.key==='+')$('plusBtn').click();else if(e.key==='-')$('minusBtn').click();else if(e.key.toLowerCase()==='i'&&!$('mode').disabled)$('mode').value='in';else if(e.key.toLowerCase()==='o'&&!$('mode').disabled)$('mode').value='out'});
 boot();
