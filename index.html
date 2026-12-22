@@ -226,7 +226,7 @@ function sound(freq=800){if(!$('beep').checked)return;try{audioCtx=audioCtx||new
 function status(msg,err=false){$('status').textContent=msg;$('status').style.color=err?'#b91c1c':'#555'}
 // Direct HTTPS requests: no iframe and no third-party cookie dependency.
 const DEFAULT_BACKEND='https://script.google.com/macros/s/AKfycbwuEUWf1_JlSVUeatx8Cc0WJSIKlCLQFIIhCnoG7pB0ZV3c1uMrNja6EmdLoVHwl_fmtw/exec';
-const USERS=['Byu','Eve','Nhan','Pow','Ruk','Lin','Phoe','Hah','Thong'];
+const USERS=['Byu','Nhan','Pow','Ruk','Lin','Phoe','Hah','Thong'];
 let backend=DEFAULT_BACKEND, catalog=null,catalogPromise=null;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function validateUrl(url){if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url))throw Error('URL ต้องเป็น Apps Script /exec');return url;}
