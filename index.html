@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Factory Count • Scanner</title>
+<style>
+*{box-sizing:border-box}body{font-family:Segoe UI,Tahoma,sans-serif;margin:0;background:linear-gradient(135deg,#667eea,#764ba2);min-height:100vh;padding:20px;color:#111}main{max-width:720px;margin:auto}h1{text-align:center;color:white;margin:10px 0 20px}section{background:white;padding:20px;border-radius:16px;box-shadow:0 10px 30px #0003}button,input{font:inherit;padding:12px;border-radius:10px;border:2px solid #667eea}button{background:#667eea;color:white;font-weight:600;cursor:pointer}button:disabled{opacity:.5}button.secondary{background:white;color:#667eea}video{width:100%;display:block;min-height:180px;max-height:55vh;object-fit:contain;background:#111;border-radius:12px;filter:brightness(1.25)}.frame{position:relative;margin:15px 0}.guide{position:absolute;top:43%;left:6%;width:88%;height:14%;border:3px solid #8093ff;border-radius:10px;pointer-events:none}input{width:100%;margin:10px 0}p{line-height:1.5}#msg{color:#555;min-height:3em}.row{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+<script defer src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+</head><body><main><h1>🕯️ Factory Count</h1><section><h2>📷 สแกนบาร์โค้ด / QR Code</h2>
+<div class="row"><button id="start">▶️ เปิดกล้อง</button><button id="stop" class="secondary" disabled>หยุด</button></div>
+<div class="frame"><video id="video" muted autoplay playsinline></video><div class="guide"></div></div>
+<p id="msg" role="status">กดเปิดกล้องและอนุญาตสิทธิ์</p>
+<label for="code">รหัสที่อ่านได้ (ตรวจสอบก่อนส่งกลับ)</label><input id="code" autocomplete="off" maxlength="256" placeholder="สแกนหรือพิมพ์รหัส">
+<div class="row"><button id="send" disabled>ส่งรหัสกลับ</button><button id="copy" class="secondary" disabled>คัดลอกรหัส</button></div>
+<p>หากไม่สามารถส่งกลับอัตโนมัติ ให้คัดลอกรหัส แล้วสลับกลับไปที่ Factory Count เดิมและวางในช่องรหัสสินค้า</p>
+</section></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),p=new URLSearchParams(location.hash.slice(1)),nonce=p.get('nonce')||'';
+let parentOrigin='',reader=null,running=false,version=0,last='',frames=0,ackTimer;
+try{const u=new URL(p.get('parent')||'');if(u.protocol==='https:'&&(u.hostname==='script.google.com'||u.hostname==='script.googleusercontent.com'||u.hostname.endsWith('.googleusercontent.com'))&&u.origin===p.get('parent')&&/^[a-f0-9]{32}$/.test(nonce))parentOrigin=u.origin}catch(e){}
+const msg=t=>$('msg').textContent=t;
+function buttons(){const has=!!$('code').value.trim();$('send').disabled=!has||!parentOrigin||!window.opener;$('copy').disabled=!has;$('start').disabled=running;$('stop').disabled=!running}
+function stop(){version++;running=false;try{reader?.reset()}catch(e){}const v=$('video');if(v.srcObject){v.srcObject.getTracks().forEach(t=>t.stop());v.srcObject=null}buttons()}
+async function start(){
+ if(running)return;if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){msg('กล้องต้องใช้ HTTPS และเบราว์เซอร์ที่รองรับ');return}
+ if(!window.ZXing){msg('โหลด ZXing ไม่สำเร็จ กรุณารีเฟรชหรือพิมพ์รหัส');return}
+ if(window.top!==window.self){msg('กรุณาเปิดหน้านี้ในแท็บเบราว์เซอร์โดยตรง');return}
+ running=true;const current=++version;last='';frames=0;buttons();msg('กำลังขอสิทธิ์กล้อง…');
+ try{
+  reader=new ZXing.BrowserMultiFormatReader();
+  await reader.decodeFromConstraints({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}},$('video'),result=>{
+   if(!running||current!==version||!result)return;
+   const code=String(result.getText?result.getText():result.text||'').trim();if(!code||code.length>256)return;
+   if(code===last)frames++;else{last=code;frames=1}
+   if(frames<2)return;$('code').value=code;stop();msg('✓ อ่านรหัสแล้ว ตรวจสอบแล้วกดส่งรหัสกลับ');
+  });
+  if(current===version&&running)msg('จัดบาร์โค้ดให้อยู่ในภาพ');
+ }catch(e){if(current!==version)return;stop();msg('❌ '+(e.name||'CameraError')+': '+(e.message||e)+' • ตรวจสอบสิทธิ์กล้อง หรือคัดลอกรหัสด้วยตนเอง')}
+}
+$('start').onclick=start;$('stop').onclick=()=>{stop();msg('หยุดกล้อง')};$('code').oninput=buttons;
+$('send').onclick=()=>{const code=$('code').value.trim();if(!code||code.length>256||!parentOrigin||!window.opener)return;stop();try{window.opener.postMessage({type:'FC_SCAN',nonce,code},parentOrigin);msg('กำลังรอโปรแกรมหลักยืนยัน…');clearTimeout(ackTimer);ackTimer=setTimeout(()=>msg('ยังไม่ได้รับการยืนยัน ให้คัดลอกรหัสและกลับไปวางในโปรแกรมเดิม'),2500)}catch(e){msg('ส่งกลับไม่ได้ ให้คัดลอกรหัสแทน')}};
+window.addEventListener('message',e=>{if(e.source===window.opener&&e.origin===parentOrigin&&e.data?.type==='FC_ACK'&&e.data.nonce===nonce){clearTimeout(ackTimer);msg('✅ โปรแกรมหลักได้รับรหัสแล้ว กรุณากลับไปบันทึก');$('send').disabled=true;try{window.close()}catch(e){}}});
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('code').value.trim());msg('คัดลอกแล้ว กลับไปวางในโปรแกรมหลัก')}catch(e){$('code').focus();$('code').select();msg('เลือกและคัดลอกรหัสด้วยตนเอง')}};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});window.addEventListener('pagehide',stop);buttons();
+</script></body></html>
