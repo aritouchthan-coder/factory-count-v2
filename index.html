@@ -165,7 +165,9 @@
           <span id="status" class="status-pill">พร้อมใช้งาน</span>
         </div>
         <div id="scanBox" class="scan-wrap hidden">
-          <video id="preview" muted playsinline autoplay style="height:180px;object-fit:contain"></video>
+          
+<video id="preview" muted playsinline autoplay style="width:100%;height:clamp(300px,48vw,480px);object-fit:cover"></video>
+
           <div id="scanOverlay"><div class="box"></div></div>
         </div>
         <label>รหัสสินค้า (สแกนหรือพิมพ์เอง)</label>
@@ -341,7 +343,7 @@ async function startScan(){
    const code=String(result.getText?result.getText():result.text||'').trim(),now=Date.now();
    if(!code||code.length>256)return;
    if(code===lastCode){const gap=now-lastSeen;lastSeen=now;if(scanHeld||busy||pending||undoPending||gap<800)return;lastCode='';}
-   if(scanHeld||busy||pending||undoPending)return;
+   if(busy||pending||undoPending)return;
    if(code===candidate)frames++;else{candidate=code;frames=1}
    if(frames<2)return;
    candidate='';frames=0;lastCode=code;lastSeen=now;scanHeld=true;
