@@ -223,7 +223,9 @@ let audioCtx,lookupReady=false,lookupFound=false;
 function sound(freq=800){if(!$('beep').checked)return;try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();audioCtx.resume();const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.frequency.value=freq;g.gain.value=.07;o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+.15)}catch(e){}}
 function status(msg,err=false){$('status').textContent=msg;$('status').style.color=err?'#b91c1c':'#555'}
 // Apps Script bridge is invisible; camera stays in this top-level HTTPS page.
-const DEFAULT_BACKEND='https://script.google.com/macros/s/AKfycbxOTiEmRhGMl5HE4xcxith9I8Muf_Bky9mSEsssjPPhTHy2biJtouASkmBqCmggYmKNPQ/exec';
+
+const DEFAULT_BACKEND = 'https://script.google.com/macros/s/AKfycbwuEUWf1_JlSVUeatx8Cc0WJSIKlCLQFIIhCnoG7pB0ZV3c1uMrNja6EmdLoVHwl_fmtw/exec';
+
 let frame=null, bridgeNonce='', bridgeWindow=null, bridgeOrigin='', bridgeReady=false, bridgeWait=null;
 const requests=new Map();
 function googleOrigin(origin){try{const u=new URL(origin);return u.protocol==='https:'&&(u.hostname==='script.google.com'||u.hostname==='script.googleusercontent.com'||u.hostname.endsWith('.googleusercontent.com'));}catch(e){return false}}
